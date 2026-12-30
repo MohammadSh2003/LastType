@@ -1,0 +1,6 @@
+{
+  "name": "لست تایپ",
+  "description": "محیط تایپ امن و محافظت بی‌صدا در همه برنامه‌ها که هر نوشته را بدون پاپ‌آپ روی حافظه محلی ذخیره می‌کند تا با کرش از دست نرود.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
