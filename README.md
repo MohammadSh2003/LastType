@@ -178,6 +178,7 @@ To build without external support links/wallet UI (e.g., for Cafe Bazaar or Myke
 - **Vault lock & store reviews:** There is currently no standalone Vault lock, and some app stores review `Accessibility Service` as a sensitive permission.
 
 ### Support
+Financial support is entirely optional. All core features of the application remain free to use and do not require any payment.
 - **HamiBash:** [https://hamibash.com/lasttype](https://hamibash.com/lasttype)
 
 ```text
@@ -273,6 +274,7 @@ Licensed under **GPL-3.0**. See [`LICENSE`](LICENSE).
 - **独立锁与商店审核：** 当前版本暂无独立 Vault 锁；部分应用商店会将 `Accessibility Service` 视为敏感权限并要求额外审核。
 
 ### 赞助支持
+财务支持完全自愿。应用的所有核心功能均可免费使用，无需付费。
 - **HamiBash：** [https://hamibash.com/lasttype](https://hamibash.com/lasttype)
 
 ```text
