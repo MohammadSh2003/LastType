@@ -59,6 +59,30 @@
 2. برنامه را باز کنید و زبان مورد نظر را انتخاب کنید.
 3. در پنجره هشدار ابتدایی (یا بنر صفحه اول)، گزینه **«فعال‌سازی در تنظیمات»** را بزنید و سرویس **«لست تایپ»** را در تنظیمات Accessibility اندروید روشن کنید.
 
+
+### رفع مشکل: مجوز دسترس‌پذیری (Accessibility)
+
+**چرا اندروید هشدار «Restricted setting» نمایش می‌دهد؟**
+
+در اندروید ۱۳ و نسخه‌های جدیدتر، ممکن است دسترسی‌پذیری برنامه‌هایی که مستقیماً از طریق فایل APK نصب شده‌اند (Sideloaded)، به‌صورت پیش‌فرض مسدود شود. این محدودیت امنیتی اندروید است و لزوماً به معنای مخرب بودن برنامه نیست.
+
+LastType برای شناسایی تغییرات متن در فیلدهای ورودی پشتیبانی‌شده و ذخیره محلی آن‌ها جهت بازیابی، به سرویس دسترس‌پذیری نیاز دارد.
+
+**نحوه فعال‌سازی دسترسی‌پذیری برای LastType:**
+
+1. وارد **تنظیمات (Settings)** گوشی شوید.
+2. به مسیر **برنامه‌ها (Apps) ← LastType** بروید.
+3. روی منوی سه‌نقطه (⋮) در گوشه بالای صفحه بزنید.
+4. گزینه **Allow restricted settings** را انتخاب کنید.
+5. در صورت درخواست، با رمز، پین یا اثر انگشت دستگاه تأیید کنید.
+6. دوباره به مسیر **Settings ← Accessibility ← Installed apps ← LastType** بروید.
+7. سرویس دسترس‌پذیری LastType را فعال کنید.
+
+**نکته امنیتی:** دسترسی‌پذیری یک مجوز حساس است و به برنامه امکان مشاهده برخی محتوای صفحه و تعامل با برنامه‌های دیگر را می‌دهد. این دسترسی را فقط زمانی فعال کنید که به برنامه و منبع دریافت آن اعتماد دارید.
+
+*توجه: نام و محل گزینه‌ها ممکن است بسته به نسخه اندروید و سازنده دستگاه متفاوت باشد.*
+
+
 ### تنظیم باتری شیائومی (MIUI / HyperOS)
 برخی گوشی‌ها مثل شیائومی سرویس‌های پس‌زمینه را می‌بندند. برای جلوگیری از توقف لست تایپ:
 1. وارد **تنظیمات اندروید ← برنامه‌ها ← مدیریت برنامه‌ها ← لست تایپ** شوید (یا از داخل تنظیمات برنامه روی «باز کردن تنظیمات برنامه» بزنید).
@@ -155,6 +179,29 @@ These apps are skipped by default and can be reviewed or edited in Settings:
 2. Open LastType and select your language.
 3. In the startup warning dialog (or top banner), tap **Open Settings** and enable **LastType** under Android Accessibility Settings.
 
+
+### Troubleshooting: Accessibility Permission
+
+**Why does Android show a "Restricted setting" warning?**
+
+On Android 13 and later, Accessibility access may be blocked by default for apps installed directly from APK files (sideloaded apps). This is an Android security restriction and does not necessarily mean that the app is harmful.
+
+LastType requires its Accessibility Service to detect text changes in supported input fields and save them locally for recovery.
+
+**How to enable Accessibility for LastType:**
+
+1. Open your device's **Settings**.
+2. Go to **Apps → LastType** (App info).
+3. Tap the three-dot menu (⋮) in the top-right corner.
+4. Select **Allow restricted settings**.
+5. Confirm your choice using your device PIN, password, or biometrics if requested.
+6. Return to **Settings → Accessibility → Installed apps → LastType**.
+7. Enable the LastType Accessibility Service.
+
+**Security notice:** Accessibility is a sensitive permission. It allows an app to observe certain screen content and interact with other apps. Only enable this permission if you trust the application and its distribution source.
+
+*Note: Menu names and locations may vary depending on your Android version and device manufacturer.*
+
 ### Xiaomi Battery Settings (MIUI / HyperOS)
 To reduce the chance of the system stopping the background service:
 1. Open **Settings → Apps → Manage apps → LastType** (or use **Open app settings** inside LastType Settings).
@@ -250,6 +297,29 @@ Licensed under **GPL-3.0**. See [`LICENSE`](LICENSE).
 1. 从 GitHub Releases 下载并安装 APK。
 2. 打开 LastType 并选择界面语言。
 3. 在启动提示窗口（或顶部状态横幅）点击「前往设置开启」，在系统无障碍设置中启用 **LastType**。
+
+
+### 故障排除：无障碍权限
+
+**为什么 Android 会显示“受限设置”（Restricted setting）警告？**
+
+在 Android 13 及更高版本中，对于直接通过 APK 文件安装的应用（侧载应用），Android 可能会默认阻止其使用无障碍服务。这是 Android 的一项安全限制，并不一定意味着该应用具有恶意行为。
+
+LastType 需要使用无障碍服务来检测受支持输入框中的文本变化，并将文本保存在本地，以便日后恢复。
+
+**如何为 LastType 启用无障碍权限：**
+
+1. 打开设备的**设置（Settings）**。
+2. 进入 **应用（Apps）→ LastType**（应用信息）。
+3. 点击右上角的三点菜单（⋮）。
+4. 选择 **Allow restricted settings**（允许受限设置）。
+5. 如果系统要求验证，请使用设备 PIN 码、密码或生物识别进行确认。
+6. 返回 **设置 → 无障碍 → 已安装的应用 → LastType**。
+7. 启用 LastType 无障碍服务。
+
+**安全提示：** 无障碍权限属于敏感权限。它允许应用查看部分屏幕内容并与其他应用进行交互。请仅在信任该应用及其分发来源的情况下启用此权限。
+
+*注意：具体菜单名称和位置可能因 Android 版本及设备制造商而异。*
 
 ### 小米电池设置（MIUI / HyperOS）
 为降低后台服务被系统清理的概率：
