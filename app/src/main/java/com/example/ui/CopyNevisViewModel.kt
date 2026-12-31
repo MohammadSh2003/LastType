@@ -17,6 +17,7 @@ import com.example.data.preferences.UserPreferencesRepository
 import com.example.data.preferences.UserSettings
 import com.example.data.repository.DraftRepository
 import com.example.data.repository.TextMetrics
+import com.example.security.EncryptionError
 import com.example.service.CopyNevisAccessibilityService
 import com.example.service.GlobalCaptureStatus
 import com.example.service.StatusNotificationHelper
@@ -89,6 +90,12 @@ class CopyNevisViewModel(
     val isAccessibilityEnabled: StateFlow<Boolean> = _isAccessibilityEnabled.asStateFlow()
 
     val globalCaptureStatus: StateFlow<GlobalCaptureStatus> = CopyNevisAccessibilityService.status
+
+    val encryptionError: StateFlow<EncryptionError?> = draftRepository.encryptionError
+
+    fun dismissEncryptionError() {
+        draftRepository.clearEncryptionError()
+    }
 
     val recentSourceApps: StateFlow<List<Pair<String, String>>> = draftRepository.allDrafts
         .map { drafts ->
@@ -268,12 +275,14 @@ class CopyNevisViewModel(
         if (elapsed >= MAX_WAIT_FLUSH_MS) {
             firstUnsavedEditorChangeAt = 0L
             autoSaveJob = viewModelScope.launch {
-                persistDraftImmediately(content, _editorState.value.activeDraftId)
-                _editorState.update {
-                    it.copy(
-                        lastSavedAt = System.currentTimeMillis(),
-                        saveFlashCounter = it.saveFlashCounter + 1,
-                    )
+                val saved = persistDraftImmediately(content, _editorState.value.activeDraftId)
+                if (saved) {
+                    _editorState.update {
+                        it.copy(
+                            lastSavedAt = System.currentTimeMillis(),
+                            saveFlashCounter = it.saveFlashCounter + 1,
+                        )
+                    }
                 }
             }
             return
@@ -283,12 +292,14 @@ class CopyNevisViewModel(
         autoSaveJob = viewModelScope.launch {
             delay(waitMs)
             firstUnsavedEditorChangeAt = 0L
-            persistDraftImmediately(content, _editorState.value.activeDraftId)
-            _editorState.update {
-                it.copy(
-                    lastSavedAt = System.currentTimeMillis(),
-                    saveFlashCounter = it.saveFlashCounter + 1,
-                )
+            val saved = persistDraftImmediately(content, _editorState.value.activeDraftId)
+            if (saved) {
+                _editorState.update {
+                    it.copy(
+                        lastSavedAt = System.currentTimeMillis(),
+                        saveFlashCounter = it.saveFlashCounter + 1,
+                    )
+                }
             }
         }
     }
@@ -305,15 +316,14 @@ class CopyNevisViewModel(
         }
     }
 
-    private suspend fun persistDraftImmediately(content: String, draftId: Long?) {
-        if (content.isEmpty() && draftId == null) return
-        if (content == lastSavedEditorContent && draftId != null) return
-        val savedId = draftRepository.saveActiveDraft(draftId, content)
-        if (savedId != null) {
-            lastSavedEditorContent = content
-            firstUnsavedEditorChangeAt = 0L
-            _editorState.update { it.copy(activeDraftId = savedId) }
-        }
+    private suspend fun persistDraftImmediately(content: String, draftId: Long?): Boolean {
+        if (content.isEmpty() && draftId == null) return false
+        if (content == lastSavedEditorContent && draftId != null) return false
+        val savedId = draftRepository.saveActiveDraft(draftId, content) ?: return false
+        lastSavedEditorContent = content
+        firstUnsavedEditorChangeAt = 0L
+        _editorState.update { it.copy(activeDraftId = savedId) }
+        return true
     }
 
     fun dismissRecoveredBanner() {
@@ -417,7 +427,8 @@ class CopyNevisViewModel(
         val text = _editorState.value.value.text
         if (text.isBlank()) return
         viewModelScope.launch {
-            val savedId = draftRepository.saveActiveDraft(_editorState.value.activeDraftId, text)
+            val savedId = draftRepository.saveActiveDraft(_editorState.value.activeDraftId, text) ?: return@launch
+            lastSavedEditorContent = text
             _editorState.update {
                 it.copy(
                     activeDraftId = savedId,

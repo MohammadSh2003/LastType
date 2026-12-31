@@ -3,7 +3,12 @@ package com.example.data.repository
 import com.example.data.local.DraftDao
 import com.example.data.local.DraftEntity
 import com.example.security.DraftCipher
+import com.example.security.EncryptionError
+import com.example.security.TextCipher
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 
 object TextMetrics {
@@ -33,9 +38,19 @@ object TextMetrics {
     }
 }
 
-class DraftRepository(private val draftDao: DraftDao) {
+class DraftRepository(
+    private val draftDao: DraftDao,
+    private val cipher: TextCipher = DraftCipher,
+) {
+    private val _encryptionError = MutableStateFlow<EncryptionError?>(null)
+    val encryptionError: StateFlow<EncryptionError?> = _encryptionError.asStateFlow()
+
     val allDrafts: Flow<List<DraftEntity>> = draftDao.observeAllDrafts()
         .map { list -> list.map(::decryptEntity) }
+
+    fun clearEncryptionError() {
+        _encryptionError.value = null
+    }
 
     suspend fun getActiveDraft(): DraftEntity? = draftDao.getActiveDraft()?.let(::decryptEntity)
 
@@ -43,10 +58,12 @@ class DraftRepository(private val draftDao: DraftDao) {
 
     suspend fun saveActiveDraft(currentDraftId: Long?, content: String): Long? {
         if (content.isEmpty() && currentDraftId == null) return null
+        val encryptedPair = encryptTitleAndContent(TextMetrics.deriveTitle(content), content)
+            ?: return null
+        val (encryptedTitle, encryptedContent) = encryptedPair
+
         val now = System.currentTimeMillis()
         val existing = if (currentDraftId != null) draftDao.getDraftById(currentDraftId) else null
-        val encryptedTitle = DraftCipher.encrypt(TextMetrics.deriveTitle(content))
-        val encryptedContent = DraftCipher.encrypt(content)
 
         return if (existing != null) {
             val updated = existing.copy(
@@ -84,10 +101,12 @@ class DraftRepository(private val draftDao: DraftDao) {
         sourceAppLabel: String,
     ): Long? {
         if (content.isBlank()) return null
+        val encryptedPair = encryptTitleAndContent(TextMetrics.deriveTitle(content), content)
+            ?: return null
+        val (encryptedTitle, encryptedContent) = encryptedPair
+
         val now = System.currentTimeMillis()
         val existing = if (currentDraftId != null) draftDao.getDraftById(currentDraftId) else null
-        val encryptedTitle = DraftCipher.encrypt(TextMetrics.deriveTitle(content))
-        val encryptedContent = DraftCipher.encrypt(content)
 
         return if (existing != null && existing.sourcePackage == sourcePackage) {
             val updated = existing.copy(
@@ -119,12 +138,16 @@ class DraftRepository(private val draftDao: DraftDao) {
 
     suspend fun saveSnapshot(content: String, markActive: Boolean = false): Long? {
         if (content.isBlank()) return null
+        val encryptedPair = encryptTitleAndContent(TextMetrics.deriveTitle(content), content)
+            ?: return null
+        val (encryptedTitle, encryptedContent) = encryptedPair
+
         val now = System.currentTimeMillis()
         if (markActive) draftDao.clearActiveFlags()
         return draftDao.insertDraft(
             DraftEntity(
-                title = DraftCipher.encrypt(TextMetrics.deriveTitle(content)),
-                content = DraftCipher.encrypt(content),
+                title = encryptedTitle,
+                content = encryptedContent,
                 charCount = TextMetrics.charCount(content),
                 wordCount = TextMetrics.wordCount(content),
                 createdAt = now,
@@ -144,8 +167,14 @@ class DraftRepository(private val draftDao: DraftDao) {
         return decryptEntity(draft.copy(isActive = true))
     }
 
-    suspend fun restoreDraft(draft: DraftEntity): Long {
-        return draftDao.insertDraft(encryptEntity(draft))
+    suspend fun restoreDraft(draft: DraftEntity): Long? {
+        val encryptedPair = encryptTitleAndContent(draft.title, draft.content) ?: return null
+        return draftDao.insertDraft(
+            draft.copy(
+                title = encryptedPair.first,
+                content = encryptedPair.second,
+            )
+        )
     }
 
     suspend fun togglePinned(id: Long, pinned: Boolean) {
@@ -166,13 +195,39 @@ class DraftRepository(private val draftDao: DraftDao) {
         draftDao.deleteExpiredUnpinnedDrafts(cutoff)
     }
 
-    private fun encryptEntity(draft: DraftEntity): DraftEntity = draft.copy(
-        title = DraftCipher.encrypt(draft.title),
-        content = DraftCipher.encrypt(draft.content),
-    )
+    private fun encryptTitleAndContent(title: String, content: String): Pair<String, String>? {
+        val titleResult = cipher.encrypt(title)
+        val encryptedTitle = titleResult.getOrElse { error ->
+            reportEncryptionError(error)
+            return null
+        }
+        val contentResult = cipher.encrypt(content)
+        val encryptedContent = contentResult.getOrElse { error ->
+            reportEncryptionError(error)
+            return null
+        }
+        return encryptedTitle to encryptedContent
+    }
 
-    private fun decryptEntity(draft: DraftEntity): DraftEntity = draft.copy(
-        title = DraftCipher.decrypt(draft.title),
-        content = DraftCipher.decrypt(draft.content),
-    )
+    private fun reportEncryptionError(error: Throwable) {
+        _encryptionError.value = EncryptionError(
+            timestamp = System.currentTimeMillis(),
+            detail = error.message,
+        )
+    }
+
+    private fun decryptEntity(draft: DraftEntity): DraftEntity {
+        val title = cipher.decrypt(draft.title).getOrElse { error ->
+            reportEncryptionError(error)
+            "—"
+        }
+        val content = cipher.decrypt(draft.content).getOrElse { error ->
+            reportEncryptionError(error)
+            ""
+        }
+        return draft.copy(
+            title = title,
+            content = content,
+        )
+    }
 }

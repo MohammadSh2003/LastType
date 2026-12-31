@@ -14,6 +14,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -62,12 +63,14 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.service.CopyNevisAccessibilityService
 import com.example.service.GlobalCaptureStatus
 import com.example.ui.CopyNevisViewModel
 import com.example.ui.EditorUiState
 import com.example.ui.HistoryUiState
 import com.example.ui.UiEvent
 import com.example.ui.components.AccessibilityDisclosureDialog
+import com.example.ui.components.EncryptionErrorBanner
 import com.example.ui.i18n.AppStrings
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.i18n.stringsFor
@@ -204,14 +207,32 @@ private fun CopyNevisRoot(viewModel: CopyNevisViewModel) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val isAccessibilityEnabled by viewModel.isAccessibilityEnabled.collectAsStateWithLifecycle()
     val captureStatus by viewModel.globalCaptureStatus.collectAsStateWithLifecycle()
+    val encryptionError by viewModel.encryptionError.collectAsStateWithLifecycle()
     val recentSourceApps by viewModel.recentSourceApps.collectAsStateWithLifecycle()
 
     var currentDestination by rememberSaveable { mutableStateOf(AppDestination.EDITOR) }
     var showDisclosureDialog by remember { mutableStateOf(false) }
+    var isStartupAccessPrompt by remember { mutableStateOf(false) }
+    var hasPromptedAccessibilityThisLaunch by rememberSaveable { mutableStateOf(false) }
 
     val snackbarHostState = remember { SnackbarHostState() }
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
+
+    LaunchedEffect(Unit) {
+        if (!hasPromptedAccessibilityThisLaunch && !CopyNevisAccessibilityService.isServiceEnabled(context)) {
+            hasPromptedAccessibilityThisLaunch = true
+            isStartupAccessPrompt = true
+            showDisclosureDialog = true
+        }
+    }
+
+    LaunchedEffect(isAccessibilityEnabled) {
+        if (isAccessibilityEnabled && isStartupAccessPrompt) {
+            showDisclosureDialog = false
+            isStartupAccessPrompt = false
+        }
+    }
 
     val openAccessibilitySettings = remember(context) {
         {
@@ -242,13 +263,43 @@ private fun CopyNevisRoot(viewModel: CopyNevisViewModel) {
         }
     }
 
+    val openSupportUrl = remember(context) {
+        { url: String ->
+            runCatching {
+                context.startActivity(
+                    Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                )
+            }
+            Unit
+        }
+    }
+
     if (showDisclosureDialog) {
+        val isKilled = isStartupAccessPrompt && settings.wasServicePreviouslyEnabled && !isAccessibilityEnabled
         AccessibilityDisclosureDialog(
             onConfirm = {
                 showDisclosureDialog = false
+                isStartupAccessPrompt = false
                 openAccessibilitySettings()
             },
-            onDismiss = { showDisclosureDialog = false },
+            onDismiss = {
+                showDisclosureDialog = false
+                isStartupAccessPrompt = false
+            },
+            titleOverride = when {
+                isKilled -> s.globalKilledTitle
+                isStartupAccessPrompt -> s.accessPromptTitle
+                else -> null
+            },
+            bodyOverride = when {
+                isKilled -> "${s.globalKilledDesc}\n\n${s.accessPromptBody}"
+                isStartupAccessPrompt -> s.accessPromptBody
+                else -> null
+            },
+            confirmLabelOverride = if (isStartupAccessPrompt) s.accessPromptEnableBtn else null,
+            dismissLabelOverride = if (isStartupAccessPrompt) s.accessPromptLaterBtn else null,
         )
     }
 
@@ -348,12 +399,15 @@ private fun CopyNevisRoot(viewModel: CopyNevisViewModel) {
                     contentWindowInsets = WindowInsets.statusBars,
                     snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
                 ) { innerPadding ->
-                    Box(
+                    Column(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(innerPadding)
                             .windowInsetsPadding(WindowInsets.navigationBars),
                     ) {
+                        if (encryptionError != null) {
+                            EncryptionErrorBanner(onDismiss = viewModel::dismissEncryptionError)
+                        }
                         DestinationContent(
                             destination = currentDestination,
                             viewModel = viewModel,
@@ -366,6 +420,7 @@ private fun CopyNevisRoot(viewModel: CopyNevisViewModel) {
                             onRequestEnableService = { showDisclosureDialog = true },
                             onOpenAccessibilitySettings = openAccessibilitySettings,
                             onOpenAppSettings = openAppSettings,
+                            onOpenSupportUrl = openSupportUrl,
                             onNavigateToEditor = { currentDestination = AppDestination.EDITOR },
                         )
                     }
@@ -412,11 +467,14 @@ private fun CopyNevisRoot(viewModel: CopyNevisViewModel) {
                     }
                 },
             ) { innerPadding ->
-                Box(
+                Column(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding),
                 ) {
+                    if (encryptionError != null) {
+                        EncryptionErrorBanner(onDismiss = viewModel::dismissEncryptionError)
+                    }
                     DestinationContent(
                         destination = currentDestination,
                         viewModel = viewModel,
@@ -429,6 +487,7 @@ private fun CopyNevisRoot(viewModel: CopyNevisViewModel) {
                         onRequestEnableService = { showDisclosureDialog = true },
                         onOpenAccessibilitySettings = openAccessibilitySettings,
                         onOpenAppSettings = openAppSettings,
+                        onOpenSupportUrl = openSupportUrl,
                         onNavigateToEditor = { currentDestination = AppDestination.EDITOR },
                     )
                 }
@@ -450,6 +509,7 @@ private fun DestinationContent(
     onRequestEnableService: () -> Unit,
     onOpenAccessibilitySettings: () -> Unit,
     onOpenAppSettings: () -> Unit,
+    onOpenSupportUrl: (String) -> Unit,
     onNavigateToEditor: () -> Unit,
 ) {
     Crossfade(
@@ -532,6 +592,8 @@ private fun DestinationContent(
                     onFontSizeChanged = viewModel::setEditorFontSize,
                     onThemeModeSelected = viewModel::setThemeMode,
                     onTextDirectionSelected = viewModel::setTextDirection,
+                    onOpenSupportUrl = onOpenSupportUrl,
+                    onCopyTonAddress = { address -> viewModel.copyArbitraryText(address) },
                 )
             }
         }

@@ -41,11 +41,20 @@ object SensitiveTextGuard {
         "com.authy.authy",
     )
 
-    private val SENSITIVE_FIELD_KEYWORDS = listOf(
+    private val SENSITIVE_SINGLE_WORDS: Set<String> = setOf(
         "password", "passwd", "passcode", "pin", "otp", "cvv", "cvv2", "cvc",
-        "card_number", "cardnumber", "bankcard", "pan", "secret", "mnemonic",
-        "seed", "recovery", "privatekey", "private_key", "passphrase",
-        "رمز", "گذرواژه", "کارت", "پویا", "عبارت بازیابی",
+        "cardnumber", "bankcard", "pan", "secret", "mnemonic",
+        "seed", "recovery", "privatekey", "passphrase",
+        "رمز", "گذرواژه", "کارت", "پویا",
+    )
+
+    private val SENSITIVE_PHRASES: List<List<String>> = listOf(
+        listOf("card", "number"),
+        listOf("private", "key"),
+        listOf("bank", "card"),
+        listOf("عبارت", "بازیابی"),
+        listOf("شماره", "کارت"),
+        listOf("رمز", "پویا"),
     )
 
     private val PERSIAN_ARABIC_DIGITS = mapOf(
@@ -55,19 +64,56 @@ object SensitiveTextGuard {
         '٥' to '5', '٦' to '6', '٧' to '7', '٨' to '8', '٩' to '9',
     )
 
-    private val CARD_CANDIDATE_REGEX = Regex("(?:\\d[ -]?){16}")
+    // Matches standalone 16-digit payment card numbers (with optional single space, tab, or hyphen separators)
+    private val CARD_CANDIDATE_REGEX = Regex("(?<!\\d)(?:\\d[ \\t-]?){15}\\d(?!\\d)")
     private val SEED_WORD_REGEX = Regex("^[a-z]{3,12}$")
+
+    // Splits camelCase / PascalCase boundaries (e.g. userPin -> user Pin, CVVCode -> CVV Code)
+    private val CAMEL_BOUNDARY_LOWER_UPPER = Regex("([a-z0-9])([A-Z])")
+    private val CAMEL_BOUNDARY_ACRONYM = Regex("([A-Z]+)([A-Z][a-z])")
+    private val NON_WORD_SPLIT_REGEX = Regex("[^\\p{L}\\p{N}]+")
 
     fun hasSensitiveMetadata(
         viewIdResourceName: String?,
         hintText: String?,
         contentDescription: String?,
     ): Boolean {
-        val combined = listOfNotNull(viewIdResourceName, hintText, contentDescription)
-            .joinToString(" ")
+        val fields = listOfNotNull(viewIdResourceName, hintText, contentDescription)
+        for (field in fields) {
+            val tokens = tokenize(field)
+            if (tokens.isEmpty()) continue
+
+            if (tokens.any { it in SENSITIVE_SINGLE_WORDS }) {
+                return true
+            }
+            if (SENSITIVE_PHRASES.any { phrase -> containsTokenSequence(tokens, phrase) }) {
+                return true
+            }
+        }
+        return false
+    }
+
+    internal fun tokenize(raw: String): List<String> {
+        if (raw.isBlank()) return emptyList()
+        val normalized = normalizeDigits(raw)
+        val camelSplit = normalized
+            .replace(CAMEL_BOUNDARY_ACRONYM, "$1 $2")
+            .replace(CAMEL_BOUNDARY_LOWER_UPPER, "$1 $2")
+        return camelSplit
             .lowercase()
-        if (combined.isBlank()) return false
-        return SENSITIVE_FIELD_KEYWORDS.any { combined.contains(it) }
+            .split(NON_WORD_SPLIT_REGEX)
+            .filter { it.isNotEmpty() }
+    }
+
+    private fun containsTokenSequence(tokens: List<String>, phrase: List<String>): Boolean {
+        if (phrase.isEmpty() || phrase.size > tokens.size) return false
+        outer@ for (i in 0..(tokens.size - phrase.size)) {
+            for (j in phrase.indices) {
+                if (tokens[i + j] != phrase[j]) continue@outer
+            }
+            return true
+        }
+        return false
     }
 
     /**
@@ -97,13 +143,13 @@ object SensitiveTextGuard {
         return false
     }
 
-    private fun normalizeDigits(text: String): String = buildString(text.length) {
+    internal fun normalizeDigits(text: String): String = buildString(text.length) {
         for (ch in text) {
             append(PERSIAN_ARABIC_DIGITS[ch] ?: ch)
         }
     }
 
-    private fun passesLuhnCheck(digits: String): Boolean {
+    internal fun passesLuhnCheck(digits: String): Boolean {
         if (digits.length != 16 || digits.any { !it.isDigit() }) return false
         var sum = 0
         var doubleDigit = false

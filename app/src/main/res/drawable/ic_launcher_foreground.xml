@@ -1,8 +1,7 @@
-<?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item
-        android:width="66dp"
-        android:height="66dp"
-        android:drawable="@drawable/app_icon_fg_clean"
-        android:gravity="center" />
-</layer-list>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M32.7,39.09 A26,26 0 1 1 28.4,58.51" android:strokeColor="#F4F7F6" android:strokeWidth="6" android:strokeLineCap="round"/>
+    <path android:pathData="M28.11,45.65 L26.97,35.07 L38.43,43.11 Z" android:fillColor="#F4F7F6" android:strokeColor="#F4F7F6" android:strokeWidth="2" android:strokeLineJoin="round"/>
+    <path android:pathData="M48,40 H60 M54,40 V68 M48,68 H60" android:strokeColor="#FFB547" android:strokeWidth="5" android:strokeLineCap="round"/>
+</vector>

@@ -26,12 +26,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.PauseCircle
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -56,6 +59,62 @@ import com.example.ui.theme.LivePulseEmerald
 import com.example.ui.theme.PausedAmber
 import com.example.ui.util.formatRelativeTime
 import com.example.ui.util.toLocalizedDigits
+
+@Composable
+fun EncryptionErrorBanner(
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val s = LocalAppStrings.current
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .testTag("encryption_error_banner"),
+        color = MaterialTheme.colorScheme.errorContainer,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.ErrorOutline,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error,
+                modifier = Modifier.size(22.dp),
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = s.encryptionErrorTitle,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                )
+                Text(
+                    text = s.encryptionErrorBody,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.9f),
+                )
+            }
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("dismiss_encryption_error_button"),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = s.dismissErrorDesc,
+                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+    }
+}
 
 @Composable
 fun GlobalServiceBannerCard(
@@ -286,6 +345,10 @@ fun GlobalServiceBannerCard(
 fun AccessibilityDisclosureDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
+    titleOverride: String? = null,
+    bodyOverride: String? = null,
+    confirmLabelOverride: String? = null,
+    dismissLabelOverride: String? = null,
 ) {
     val s = LocalAppStrings.current
     AlertDialog(
@@ -300,13 +363,13 @@ fun AccessibilityDisclosureDialog(
         },
         title = {
             Text(
-                text = s.disclosureTitle,
+                text = titleOverride ?: s.disclosureTitle,
                 style = MaterialTheme.typography.titleLarge,
             )
         },
         text = {
             Text(
-                text = s.disclosureBody,
+                text = bodyOverride ?: s.disclosureBody,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -316,7 +379,7 @@ fun AccessibilityDisclosureDialog(
                 onClick = onConfirm,
                 modifier = Modifier.testTag("disclosure_confirm_button"),
             ) {
-                Text(s.disclosureConfirm)
+                Text(confirmLabelOverride ?: s.disclosureConfirm)
             }
         },
         dismissButton = {
@@ -324,7 +387,7 @@ fun AccessibilityDisclosureDialog(
                 onClick = onDismiss,
                 modifier = Modifier.testTag("disclosure_cancel_button"),
             ) {
-                Text(s.cancel)
+                Text(dismissLabelOverride ?: s.cancel)
             }
         },
     )

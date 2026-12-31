@@ -32,6 +32,10 @@ data class AppStrings(
     val disclosureTitle: String,
     val disclosureBody: String,
     val disclosureConfirm: String,
+    val accessPromptTitle: String,
+    val accessPromptBody: String,
+    val accessPromptEnableBtn: String,
+    val accessPromptLaterBtn: String,
     val cancel: String,
     val ok: String,
     // Editor
@@ -149,6 +153,19 @@ data class AppStrings(
     val notifCopyLast: String,
     val serviceStoppedNotifTitle: String,
     val serviceStoppedNotifBody: String,
+    // Errors
+    val encryptionErrorTitle: String,
+    val encryptionErrorBody: String,
+    val dismissErrorDesc: String,
+    // Support
+    val sectionSupport: String,
+    val supportCardTitle: String,
+    val supportCardDesc: String,
+    val supportHamibashBtn: String,
+    val supportTonLabel: String,
+    val supportTonCopyBtn: String,
+    val supportTonCopied: String,
+    val supportNetworkWarning: String,
 ) {
     val layoutDirection: LayoutDirection
         get() = if (language == AppLanguage.FA) LayoutDirection.Rtl else LayoutDirection.Ltr
@@ -180,6 +197,10 @@ val PersianStrings = AppStrings(
     disclosureTitle = "فعال‌سازی حفاظت خودکار در همه برنامه‌ها",
     disclosureBody = "برای اینکه لست تایپ هنگام تایپ با هر کیبوردی (سامسونگ، گوگل، خارجی و…) در هر برنامه‌ای متن شما را بی‌صدا ذخیره کند، به مجوز «سرویس دسترسی‌پذیری» اندروید نیاز است.\n\n• فقط تغییرات متن فیلد فعال خوانده می‌شود.\n• فیلدهای رمز، شماره کارت، CVV2، عبارت بازیابی و برنامه‌های بانکی و کیف‌پول به‌صورت پیش‌فرض نادیده گرفته می‌شوند.\n• برنامه هیچ مجوز اینترنتی ندارد و همه چیز با AES-256-GCM فقط روی گوشی شما رمزنگاری می‌شود.",
     disclosureConfirm = "متوجه شدم، باز کردن تنظیمات",
+    accessPromptTitle = "سرویس دسترسی‌پذیری هنوز فعال نیست",
+    accessPromptBody = "تا وقتی سرویس «لست تایپ» در تنظیمات دسترسی‌پذیری اندروید فعال نشود، نوشته‌های شما در برنامه‌های دیگر (مثل Google Messages، تلگرام و…) ذخیره نمی‌شوند.\n\n• فیلدهای رمز، شماره کارت، عبارت بازیابی و برنامه‌های بانکی و کیف‌پول به‌صورت پیش‌فرض نادیده گرفته می‌شوند.\n• برنامه هیچ مجوز اینترنتی ندارد و همه چیز با رمزنگاری محلی روی گوشی می‌ماند.",
+    accessPromptEnableBtn = "فعال‌سازی در تنظیمات",
+    accessPromptLaterBtn = "بعداً",
     cancel = "انصراف",
     ok = "تایید",
     editorPlaceholder = "اینجا بنویسید… هر کاراکتر بی‌صدا و بدون پاپ‌آپ ذخیره می‌شود تا هیچ متنی از دست نرود.",
@@ -292,6 +313,17 @@ val PersianStrings = AppStrings(
     notifCopyLast = "کپی آخرین متن",
     serviceStoppedNotifTitle = "لست تایپ متوقف شد",
     serviceStoppedNotifBody = "سیستم گوشی سرویس حفاظت را بست. برای ادامه ذخیره خودکار، لست تایپ را باز و سرویس را دوباره فعال کنید.",
+    encryptionErrorTitle = "خطا در رمزنگاری — متن ذخیره نشد",
+    encryptionErrorBody = "برای حفظ امنیت، متن خام روی گوشی ذخیره نمی‌شود. لطفاً دوباره تلاش کنید یا گوشی را مجدد راه‌اندازی نمایید.",
+    dismissErrorDesc = "بستن پیام خطا",
+    sectionSupport = "حمایت از توسعه",
+    supportCardTitle = "حمایت مالی از لست تایپ",
+    supportCardDesc = "لست تایپ رایگان، متن‌باز (GPL-3.0) و بدون تبلیغات است. در صورت تمایل می‌توانید از ادامه توسعه حمایت کنید.",
+    supportHamibashBtn = "باز کردن حامی‌باش در مرورگر",
+    supportTonLabel = "Toncoin یا USDT (فقط شبکه TON)",
+    supportTonCopyBtn = "کپی آدرس TON",
+    supportTonCopied = "آدرس کپی شد",
+    supportNetworkWarning = "هشدار: فقط روی شبکه TON ارسال کنید. ارسال روی شبکه‌های دیگر (مثل TRC20 یا ERC20) باعث از دست رفتن دارایی می‌شود.",
 )
 
 val EnglishStrings = AppStrings(
@@ -320,6 +352,10 @@ val EnglishStrings = AppStrings(
     disclosureTitle = "Enable automatic protection across apps",
     disclosureBody = "To silently save your text across any app and any keyboard (Samsung, Gboard, third-party, or external), LastType needs Android Accessibility permission.\n\n• Only active text-field changes are read.\n• Passwords, card numbers, CVV2, OTPs, seed phrases, and popular banking/wallet apps are excluded by default.\n• The app has zero internet permission and drafts are encrypted locally with AES-256-GCM.",
     disclosureConfirm = "Got it, open Settings",
+    accessPromptTitle = "Accessibility service is not enabled",
+    accessPromptBody = "Until LastType is turned on in Android Accessibility Settings, typing in other apps (such as Google Messages or Telegram) cannot be saved.\n\n• Passwords, card numbers, seed phrases, and banking/wallet apps are excluded by default.\n• Zero internet permission — everything stays encrypted locally on your phone.",
+    accessPromptEnableBtn = "Open Settings",
+    accessPromptLaterBtn = "Later",
     cancel = "Cancel",
     ok = "Done",
     editorPlaceholder = "Start typing… Every character is saved silently with zero popups so nothing is lost.",
@@ -432,6 +468,17 @@ val EnglishStrings = AppStrings(
     notifCopyLast = "Copy last text",
     serviceStoppedNotifTitle = "LastType protection stopped",
     serviceStoppedNotifBody = "The system closed the background service. Tap to reopen LastType and re-enable it.",
+    encryptionErrorTitle = "Encryption failed — text was not saved",
+    encryptionErrorBody = "Raw text is never stored for your safety. Please retry or restart your device.",
+    dismissErrorDesc = "Dismiss error",
+    sectionSupport = "Support",
+    supportCardTitle = "Support LastType",
+    supportCardDesc = "LastType is free, open-source (GPL-3.0), and ad-free. If it helps you, you can support ongoing development.",
+    supportHamibashBtn = "Open HamiBash in browser",
+    supportTonLabel = "Toncoin or USDT (TON network only)",
+    supportTonCopyBtn = "Copy TON address",
+    supportTonCopied = "Address copied",
+    supportNetworkWarning = "Warning: Send ONLY on the TON network. Sending on other networks (e.g. TRC20 or ERC20) will permanently lose funds.",
 )
 
 val ChineseStrings = AppStrings(
@@ -460,6 +507,10 @@ val ChineseStrings = AppStrings(
     disclosureTitle = "开启跨应用自动保护",
     disclosureBody = "为了在任意应用和使用任何键盘（三星、Gboard、第三方或外接键盘）时静音保存您的输入内容，LastType 需要使用 Android 无障碍服务权限。\n\n• 仅读取当前输入框的文本变化。\n• 默认忽略密码、银行卡号、CVV2、助记词及常见银行/钱包应用。\n• 应用无联网权限，所有草稿均通过 AES-256-GCM 仅保存在本机。",
     disclosureConfirm = "了解并打开设置",
+    accessPromptTitle = "无障碍服务尚未启用",
+    accessPromptBody = "在 Android 无障碍设置中开启 LastType 之前，无法自动保存您在其他应用（如 Google Messages、Telegram 等）中输入的内容。\n\n• 默认忽略密码、银行卡号、助记词及常见银行/钱包应用。\n• 无联网权限，所有内容仅加密保存在本机。",
+    accessPromptEnableBtn = "前往设置开启",
+    accessPromptLaterBtn = "稍后",
     cancel = "取消",
     ok = "确定",
     editorPlaceholder = "在此输入… 每个字符都会静音无弹窗保存，防止文本丢失。",
@@ -572,6 +623,17 @@ val ChineseStrings = AppStrings(
     notifCopyLast = "复制最近文本",
     serviceStoppedNotifTitle = "LastType 保护已停止",
     serviceStoppedNotifBody = "系统关闭了后台无障碍服务。点击重新打开 LastType 并启用保护。",
+    encryptionErrorTitle = "加密失败 — 文本未保存",
+    encryptionErrorBody = "为保护隐私，应用不会明文保存内容。请重试或重启设备。",
+    dismissErrorDesc = "关闭错误提示",
+    sectionSupport = "赞助支持",
+    supportCardTitle = "支持 LastType",
+    supportCardDesc = "LastType 免费、开源（GPL-3.0）且无广告。如果对您有帮助，欢迎支持后续开发。",
+    supportHamibashBtn = "在浏览器中打开 HamiBash",
+    supportTonLabel = "Toncoin 或 USDT（仅限 TON 网络）",
+    supportTonCopyBtn = "复制 TON 地址",
+    supportTonCopied = "地址已复制",
+    supportNetworkWarning = "警告：仅支持通过 TON 网络转账。通过其他网络（如 TRC20 或 ERC20）发送将导致资产永久丢失。",
 )
 
 fun stringsFor(language: AppLanguage): AppStrings = when (language) {

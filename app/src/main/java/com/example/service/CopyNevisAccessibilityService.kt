@@ -18,10 +18,8 @@ import com.example.ui.i18n.stringsFor
 import com.example.ui.util.toLocalizedDigits
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -46,8 +44,7 @@ private data class FieldSnapshot(
 
 /**
  * Always operates silently (no sounds, no popup overlays, no automatic clipboard toast spam).
- * Every character typed in any app/keyboard is silently persisted to the encrypted local Room vault
- * using a 400ms debounce capped by a 1-second max-wait flush so nonstop typing is never starved.
+ * Delegates capture, sensitive partial cleanup, and safe teardown flushing to [CaptureSessionController].
  */
 class CopyNevisAccessibilityService : AccessibilityService() {
 
@@ -59,35 +56,56 @@ class CopyNevisAccessibilityService : AccessibilityService() {
     @Volatile
     private var stoppedAlertSent: Boolean = false
 
-    private var lastPackageName: String? = null
-    private var activeDraftIdForField: Long? = null
-    private var lastSessionKey: String? = null
     private var lastNotificationUpdateAt: Long = 0L
     private var lastCleanupAt: Long = 0L
 
-    private var autoSaveJob: Job? = null
-    private var firstUnsavedChangeAt: Long = 0L
-    private var pendingText: String? = null
-    private var pendingSourcePackage: String? = null
-    private var pendingAppLabel: String? = null
-    private var pendingSessionKey: String? = null
-
     private val app by lazy { application as CopyNevisApp }
+
+    private val controller: CaptureSessionController by lazy {
+        CaptureSessionController(
+            scope = serviceScope,
+            flushDispatcher = Dispatchers.IO,
+            saveDraft = { draftId, content, sourcePkg, appLabel ->
+                app.container.draftRepository.saveExternalCapturedDraft(
+                    currentDraftId = draftId,
+                    content = content,
+                    sourcePackage = sourcePkg,
+                    sourceAppLabel = appLabel,
+                )
+            },
+            deleteDraft = { draftId ->
+                app.container.draftRepository.deleteDraft(draftId)
+            },
+            onMemorySnapshotChanged = { text, markSensitive ->
+                lastCapturedTextSnapshot = text
+                lastMarkSensitiveFlag = markSensitive
+            },
+            onStatusUpdated = { updated ->
+                _status.value = updated
+            },
+            onNotificationSync = { settings, captureStatus, force ->
+                syncStatusNotification(settings, captureStatus, force)
+            },
+            onNotificationClearForSensitive = { settings ->
+                clearSensitiveFromNotification(settings)
+            },
+        )
+    }
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         stoppedAlertSent = false
         StatusNotificationHelper.cancelServiceStoppedAlert(this)
+        controller.setServiceConnected(true)
         serviceScope.launch {
             app.container.userPreferences.setWasServicePreviouslyEnabled(true)
             app.container.userPreferences.settingsFlow.collectLatest { settings ->
                 currentSettings = settings
                 lastMarkSensitiveFlag = settings.markClipSensitive
                 maybeRunRetentionCleanup(settings)
-                syncStatusNotification(settings, force = true)
+                syncStatusNotification(settings, controller.currentStatus(), force = true)
             }
         }
-        _status.value = _status.value.copy(isServiceConnected = true)
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -98,14 +116,8 @@ class CopyNevisAccessibilityService : AccessibilityService() {
 
         when (event.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
-                val pkg = event.packageName?.toString()
-                if (!pkg.isNullOrBlank() && pkg != packageName && pkg != lastPackageName) {
-                    // Flush any unsaved text from the previous app before switching session state
-                    flushPendingSaveAsync()
-                    lastPackageName = pkg
-                    lastSessionKey = null
-                    activeDraftIdForField = null
-                }
+                val pkg = event.packageName?.toString().orEmpty()
+                controller.onWindowChanged(pkg = pkg, ownPackageName = packageName)
             }
 
             AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> handleTextChanged(event, settings)
@@ -118,59 +130,22 @@ class CopyNevisAccessibilityService : AccessibilityService() {
         if (settings.excludedPackages.contains(sourcePkg)) return
 
         val snapshot = inspectEventNode(event)
-
-        if (settings.ignorePasswordFields && snapshot.isSensitive) {
-            _status.value = _status.value.copy(lastSkippedPasswordAt = System.currentTimeMillis())
-            return
-        }
-
         val capturedText = snapshot.text?.takeIf { it.isNotEmpty() }
             ?: event.text.joinToString(separator = "").trimEnd('\u0000')
-        if (capturedText.isEmpty()) return
-
-        // Skip card numbers (Luhn) and 12/24-word recovery seed phrases even inside regular fields
-        if (settings.ignorePasswordFields && SensitiveTextGuard.looksLikeSensitiveContent(capturedText)) {
-            _status.value = _status.value.copy(lastSkippedPasswordAt = System.currentTimeMillis())
-            return
-        }
-
-        // Guard against duplicate emissions with identical text (prevents read/write churn)
-        if (capturedText == lastCapturedTextSnapshot && sourcePkg == lastPackageName) {
-            return
-        }
-
         val appLabel = resolveAppLabel(sourcePkg)
-        val sessionKey = "$sourcePkg:${event.windowId}:${snapshot.viewId ?: "field"}"
 
-        if (sessionKey != lastSessionKey) {
-            if (lastSessionKey != null) {
-                flushPendingSaveAsync()
-            }
-            lastSessionKey = sessionKey
-            activeDraftIdForField = null
-            lastPackageName = sourcePkg
-        }
-
-        lastCapturedTextSnapshot = capturedText
-        lastMarkSensitiveFlag = settings.markClipSensitive
-
-        val now = System.currentTimeMillis()
-        val prev = _status.value
-        _status.value = prev.copy(
-            isServiceConnected = true,
-            lastSourcePackage = sourcePkg,
-            lastSourceAppLabel = appLabel,
-            lastCapturedAt = now,
-            lastCapturedLength = capturedText.length,
-            sessionCapturedCount = prev.sessionCapturedCount + 1,
+        controller.onTextEvent(
+            sourcePkg = sourcePkg,
+            ownPackageName = packageName,
+            appLabel = appLabel,
+            windowId = event.windowId,
+            viewId = snapshot.viewId,
+            capturedText = capturedText,
+            isSensitiveMetadata = snapshot.isSensitive,
+            settings = settings,
         )
 
-        if (settings.autoSaveEnabled) {
-            scheduleVaultSave(capturedText, sourcePkg, appLabel, sessionKey)
-        }
-
         maybeRunRetentionCleanup(settings)
-        syncStatusNotification(settings, force = false)
     }
 
     private fun inspectEventNode(event: AccessibilityEvent): FieldSnapshot {
@@ -231,85 +206,6 @@ class CopyNevisAccessibilityService : AccessibilityService() {
         return isTextPassword || isNumberPassword
     }
 
-    private fun scheduleVaultSave(
-        text: String,
-        sourcePkg: String,
-        appLabel: String,
-        sessionKey: String,
-    ) {
-        pendingText = text
-        pendingSourcePackage = sourcePkg
-        pendingAppLabel = appLabel
-        pendingSessionKey = sessionKey
-
-        val now = System.currentTimeMillis()
-        if (firstUnsavedChangeAt == 0L) {
-            firstUnsavedChangeAt = now
-        }
-        val elapsed = now - firstUnsavedChangeAt
-
-        autoSaveJob?.cancel()
-        if (elapsed >= MAX_WAIT_FLUSH_MS) {
-            flushPendingSaveAsync()
-            return
-        }
-
-        val waitMs = minOf(DEBOUNCE_DELAY_MS, MAX_WAIT_FLUSH_MS - elapsed)
-        autoSaveJob = serviceScope.launch {
-            delay(waitMs)
-            commitPendingSave()
-        }
-    }
-
-    private fun flushPendingSaveAsync() {
-        autoSaveJob?.cancel()
-        val text = pendingText ?: return
-        val pkg = pendingSourcePackage ?: return
-        val label = pendingAppLabel ?: pkg
-        val sessionKey = pendingSessionKey
-        val draftIdSnapshot = if (sessionKey == lastSessionKey) activeDraftIdForField else null
-        clearPendingBuffer()
-
-        serviceScope.launch {
-            val savedId = app.container.draftRepository.saveExternalCapturedDraft(
-                currentDraftId = draftIdSnapshot,
-                content = text,
-                sourcePackage = pkg,
-                sourceAppLabel = label,
-            )
-            if (savedId != null && sessionKey == lastSessionKey) {
-                activeDraftIdForField = savedId
-            }
-        }
-    }
-
-    private suspend fun commitPendingSave() {
-        val text = pendingText ?: return
-        val pkg = pendingSourcePackage ?: return
-        val label = pendingAppLabel ?: pkg
-        val sessionKey = pendingSessionKey
-        val draftIdSnapshot = if (sessionKey == lastSessionKey) activeDraftIdForField else null
-        clearPendingBuffer()
-
-        val savedId = app.container.draftRepository.saveExternalCapturedDraft(
-            currentDraftId = draftIdSnapshot,
-            content = text,
-            sourcePackage = pkg,
-            sourceAppLabel = label,
-        )
-        if (savedId != null && sessionKey == lastSessionKey) {
-            activeDraftIdForField = savedId
-        }
-    }
-
-    private fun clearPendingBuffer() {
-        firstUnsavedChangeAt = 0L
-        pendingText = null
-        pendingSourcePackage = null
-        pendingAppLabel = null
-        pendingSessionKey = null
-    }
-
     private fun maybeRunRetentionCleanup(settings: UserSettings) {
         val durationMillis = settings.retentionPeriod.durationMillis
         if (durationMillis <= 0L) return
@@ -321,7 +217,27 @@ class CopyNevisAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun syncStatusNotification(settings: UserSettings, force: Boolean) {
+    private fun clearSensitiveFromNotification(settings: UserSettings) {
+        lastNotificationUpdateAt = 0L
+        if (!settings.statusNotificationEnabled || !settings.globalServiceEnabled || !settings.liveCopyEnabled) {
+            StatusNotificationHelper.cancel(this)
+            return
+        }
+        val strings = stringsFor(settings.appLanguage)
+        StatusNotificationHelper.showOrUpdate(
+            context = this,
+            title = strings.notifTitle,
+            subtitle = strings.notifIdleSubtitle,
+            copyActionLabel = strings.notifCopyLast,
+            canCopyLast = false,
+        )
+    }
+
+    private fun syncStatusNotification(
+        settings: UserSettings,
+        captureStatus: GlobalCaptureStatus,
+        force: Boolean,
+    ) {
         if (!settings.statusNotificationEnabled || !settings.globalServiceEnabled || !settings.liveCopyEnabled) {
             StatusNotificationHelper.cancel(this)
             return
@@ -333,9 +249,8 @@ class CopyNevisAccessibilityService : AccessibilityService() {
         lastNotificationUpdateAt = now
 
         val strings = stringsFor(settings.appLanguage)
-        val st = _status.value
-        val subtitle = if (st.lastSourceAppLabel != null && st.lastCapturedLength > 0) {
-            "${strings.notifLastPrefix} ${st.lastSourceAppLabel} (${st.lastCapturedLength.toLocalizedDigits(settings.appLanguage)})"
+        val subtitle = if (captureStatus.lastSourceAppLabel != null && captureStatus.lastCapturedLength > 0) {
+            "${strings.notifLastPrefix} ${captureStatus.lastSourceAppLabel} (${captureStatus.lastCapturedLength.toLocalizedDigits(settings.appLanguage)})"
         } else {
             strings.notifIdleSubtitle
         }
@@ -389,30 +304,28 @@ class CopyNevisAccessibilityService : AccessibilityService() {
     }
 
     override fun onInterrupt() {
-        flushPendingSaveAsync()
+        controller.flushPendingAsync()
     }
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {
-        flushPendingSaveAsync()
+        controller.flushBeforeDestroy()
         StatusNotificationHelper.cancel(this)
-        _status.value = _status.value.copy(isServiceConnected = false)
+        controller.setServiceConnected(false)
         maybeNotifyServiceStopped()
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
-        flushPendingSaveAsync()
-        autoSaveJob?.cancel()
+        // Synchronously complete any pending/in-flight write BEFORE cancelling serviceScope
+        controller.flushBeforeDestroy()
         StatusNotificationHelper.cancel(this)
-        _status.value = _status.value.copy(isServiceConnected = false)
+        controller.setServiceConnected(false)
         maybeNotifyServiceStopped()
         serviceScope.cancel()
         super.onDestroy()
     }
 
     companion object {
-        private const val DEBOUNCE_DELAY_MS = 400L
-        private const val MAX_WAIT_FLUSH_MS = 1_000L
         private const val CLEANUP_INTERVAL_MS = 3_600_000L
 
         @Volatile
